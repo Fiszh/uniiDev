@@ -51,7 +51,7 @@ async function addListener(...args: Parameters<typeof createListener>) {
 
 async function removeListener(ws_id: string) {
   const listener = Object.entries(listeners).find(([, l]) =>
-    l.websockets.some((w) => w.id === ws_id),
+    l.websockets.some((w) => w.id === ws_id)
   );
 
   if (!listener) return;
@@ -74,7 +74,7 @@ async function removeListener(ws_id: string) {
 async function createListener(
   channel_id: string,
   ws_info: WSInfo,
-  ws: WebSocket,
+  ws: WebSocket
 ) {
   const channel = await yt.getChannel(channel_id);
   const liveTab = await channel.getLiveStreams();
@@ -168,10 +168,6 @@ RequestRouter.add("ws", "/", async (req, res, ws) => {
         //   ids:
         //     reqIP in connected ? [...connected[reqIP]!["ids"], ws_id] : [ws_id],
         // };
-
-        break;
-      case "echo":
-        ws.send(JSON.stringify({ ...data, ...ws_info }));
 
         break;
       default:
