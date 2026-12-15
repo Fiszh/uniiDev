@@ -382,6 +382,7 @@ export default class Router {
       req.headers.get("sec-fetch-dest") === "document";
 
     const ok =
+      options?.public === true ||
       routeSetting["public"] === true ||
       (origin ? originOk : isNavigation && !this.isUpgrade(req));
 
