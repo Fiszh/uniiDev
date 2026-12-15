@@ -46,6 +46,22 @@ Bun.serve({
     const isCDN = url.host.startsWith("cdn.");
     const isSpec = url.pathname == "/api-spec.json";
 
+    const isStaticRoute =
+      isCDN ||
+      isSpec ||
+      url.pathname === "/" ||
+      url.pathname.startsWith("/docs") ||
+      url.pathname.startsWith("/seventv") ||
+      url.pathname.startsWith("/robots.txt");
+
+    if (!isStaticRoute)
+      return await Router.handleRoute(
+        req,
+        url.pathname.split("/")[1] || "",
+        req.method as HTTPMethod,
+        server
+      );
+
     let initedRes = await Router.initRes(req, server, {
       public: isCDN || isSpec,
     });

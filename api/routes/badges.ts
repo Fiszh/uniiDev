@@ -13,16 +13,16 @@ interface DirTreeNode {
   children?: DirTreeNode[];
 }
 
-const tree: DirTreeNode = dirTree(path.resolve(".", "badges"), {
-  extensions: /\./,
-});
-
 const RequestRouter = new router("badges");
 
 RequestRouter.add(
   "GET",
   "/",
   async (req, res) => {
+    const tree: DirTreeNode = dirTree(path.resolve(".", "badges"), {
+      extensions: /\./,
+    });
+
     if (!tree.children || !CDN_URL)
       return res.status(500).json({ message: "No badges found!", error: true });
     const mapped_badges = tree.children.reduce<Record<string, any>>(
@@ -47,7 +47,7 @@ RequestRouter.add(
                           badge_parent.name,
                           badge.name,
                           imgs.name,
-                          s + ".webp",
+                          s + ".webp"
                         );
 
                       return acc;
@@ -56,18 +56,18 @@ RequestRouter.add(
                 }, {}) ?? {},
               type: badge_parent.name + " Badge",
               ...JSON.parse(
-                fs.readFileSync(path.resolve(badge.path, "badge.json"), "utf8"),
+                fs.readFileSync(path.resolve(badge.path, "badge.json"), "utf8")
               ),
             };
           }) ?? [];
         return acc;
       },
-      {},
+      {}
     );
 
     res.json(mapped_badges);
   },
-  { cors: false },
+  { cors: false, public: true }
 );
 
 export default RequestRouter;
