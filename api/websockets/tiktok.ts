@@ -80,7 +80,9 @@ const broadcast = (channel_name: string, type: string) => (data: unknown) => {
 };
 
 function createListener(channel_name: string, ws_info: WSInfo, ws: WebSocket) {
-  const livechat = new TikTokLiveConnection(channel_name, {});
+  const livechat = new TikTokLiveConnection(channel_name, {
+    processInitialData: false,
+  });
   const listener: Listener = {
     livechat,
     websockets: [{ ...ws_info, ws }],
