@@ -25,6 +25,8 @@ interface WSListener {
 interface Listener {
   livechat: any;
   websockets: WSListener[];
+  reconnectTimer?: ReturnType<typeof setTimeout>;
+  reconnectAttempts: number;
 }
 
 interface Connected {
@@ -38,15 +40,9 @@ let connected: Record<string, Connected> = {};
 async function addListener(...args: Parameters<typeof createListener>) {
   const [channel_id, ws_info, ws] = args;
 
-  if (!listeners[channel_id]) await createListener(...args);
+  if (!listeners[channel_id]) return createListener(...args);
 
-  listeners[channel_id] = {
-    ...(listeners[channel_id] as Listener),
-    websockets: [
-      ...((listeners[channel_id] as Listener)["websockets"] as WSListener[]),
-      { ...ws_info, ws },
-    ],
-  };
+  listeners[channel_id].websockets.push({ ...ws_info, ws });
 }
 
 async function removeListener(ws_id: string) {
@@ -56,55 +52,86 @@ async function removeListener(ws_id: string) {
 
   if (!listener) return;
 
-  const [channel_id] = listener;
+  const [channel_id, channelListener] = listener;
 
   if (!listeners[channel_id]) return;
 
-  listeners[channel_id]["websockets"] = listeners[channel_id][
-    "websockets"
-  ].filter((l) => l.id != ws_id);
+  channelListener.websockets = channelListener.websockets.filter(
+    (l) => l.id != ws_id
+  );
 
-  if (!listeners[channel_id]["websockets"].length) {
-    listeners[channel_id]["livechat"].stop();
-
+  if (!channelListener.websockets.length) {
     delete listeners[channel_id];
+    clearTimeout(channelListener.reconnectTimer);
+    channelListener.livechat?.stop();
   }
 }
 
-async function createListener(
-  channel_id: string,
-  ws_info: WSInfo,
-  ws: WebSocket
-) {
-  const channel = await yt.getChannel(channel_id);
-  const liveTab = await channel.getLiveStreams();
+function createListener(channel_id: string, ws_info: WSInfo, ws: WebSocket) {
+  const listener: Listener = {
+    livechat: null,
+    websockets: [{ ...ws_info, ws }],
+    reconnectAttempts: 0,
+  };
+  listeners[channel_id] = listener;
 
-  if (!liveTab.videos[0] || "content_id" in liveTab.videos[0] == false) {
-    console.log("no live video found");
-    ws.send(JSON.stringify({ error: "channel not live", ...ws_info }));
-    return false;
-  }
+  const scheduleReconnect = () => {
+    if (
+      listeners[channel_id] !== listener ||
+      !listener.websockets.length ||
+      listener.reconnectTimer
+    )
+      return;
 
-  const liveVideoId = liveTab.videos[0].content_id;
-  const info = await yt.getInfo(liveVideoId);
-  const livechat = info.getLiveChat();
-
-  listeners[channel_id] = {
-    livechat,
-    websockets: [],
+    const delay = Math.min(5000 * 2 ** listener.reconnectAttempts, 60000);
+    listener.reconnectAttempts++;
+    listener.reconnectTimer = setTimeout(() => {
+      listener.reconnectTimer = undefined;
+      void startLiveChat();
+    }, delay);
   };
 
-  livechat.on("chat-update", (action) => {
-    if (listeners[channel_id] && listeners[channel_id]["websockets"]) {
-      for (const listener of listeners[channel_id]["websockets"]) {
-        listener["ws"].send(JSON.stringify(action));
+  const startLiveChat = async () => {
+    try {
+      const channel = await yt.getChannel(channel_id);
+      const liveTab = await channel.getLiveStreams();
+
+      if (!liveTab.videos[0] || !("content_id" in liveTab.videos[0])) {
+        console.log("no live video found");
+        ws.send(JSON.stringify({ error: "channel not live", ...ws_info }));
+        return scheduleReconnect();
       }
+
+      const info = await yt.getInfo(liveTab.videos[0].content_id);
+      if (listeners[channel_id] !== listener || !listener.websockets.length)
+        return;
+
+      const livechat = info.getLiveChat();
+      listener.livechat = livechat;
+      listener.reconnectAttempts = 0;
+
+      livechat.on("chat-update", (action) => {
+        if (listeners[channel_id] === listener) {
+          for (const subscribed of listener.websockets) {
+            subscribed.ws.send(JSON.stringify(action));
+          }
+        }
+      });
+      livechat.on("error", (err) => console.log("livechat error", err));
+      livechat.on("start", () => console.log("livechat started"));
+      livechat.on("end", () => {
+        console.log("livechat ended; reconnecting");
+        scheduleReconnect();
+      });
+      livechat.start();
+    } catch (err) {
+      console.error("Failed to start YouTube livechat", err);
+      ws.send(JSON.stringify({ error: "Failed to connect", ...ws_info }));
+      scheduleReconnect();
     }
-  });
-  livechat.on("error", (err) => console.log("livechat error", err));
-  livechat.on("start", () => console.log("livechat started"));
-  livechat.on("end", () => console.log("livechat end"));
-  livechat.start();
+  };
+
+  void startLiveChat();
 }
 
 RequestRouter.add("ws", "/", async (req, res, ws) => {

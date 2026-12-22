@@ -1,7 +1,11 @@
 import router from "$lib/routerV2";
 import crypto from "crypto";
 
-import { TikTokLiveConnection, WebcastEvent } from "tiktok-live-connector";
+import {
+  ControlEvent,
+  TikTokLiveConnection,
+  WebcastEvent,
+} from "tiktok-live-connector";
 
 import pkg from "../package.json";
 import { sendAPILog } from "$lib/APILog";
@@ -21,6 +25,9 @@ interface WSListener {
 interface Listener {
   livechat: any;
   websockets: WSListener[];
+  reconnectTimer?: ReturnType<typeof setTimeout>;
+  reconnectAttempts: number;
+  connecting: boolean;
 }
 
 interface Connected {
@@ -34,15 +41,12 @@ let connected: Record<string, Connected> = {};
 async function addListener(...args: Parameters<typeof createListener>) {
   const [channel_id, ws_info, ws] = args;
 
-  if (!listeners[channel_id]) await createListener(...args);
+  if (!listeners[channel_id]) {
+    createListener(...args);
+    return;
+  }
 
-  listeners[channel_id] = {
-    ...(listeners[channel_id] as Listener),
-    websockets: [
-      ...((listeners[channel_id] as Listener)["websockets"] as WSListener[]),
-      { ...ws_info, ws },
-    ],
-  };
+  listeners[channel_id].websockets.push({ ...ws_info, ws });
 }
 
 async function removeListener(ws_id: string) {
@@ -52,18 +56,18 @@ async function removeListener(ws_id: string) {
 
   if (!listener) return;
 
-  const [channel_id] = listener;
+  const [channel_id, channelListener] = listener;
 
   if (!listeners[channel_id]) return;
 
-  listeners[channel_id]["websockets"] = listeners[channel_id][
-    "websockets"
-  ].filter((l) => l.id != ws_id);
+  channelListener.websockets = channelListener.websockets.filter(
+    (l) => l.id != ws_id
+  );
 
-  if (!listeners[channel_id]["websockets"].length) {
-    listeners[channel_id]["livechat"].stop();
-
+  if (!channelListener.websockets.length) {
     delete listeners[channel_id];
+    clearTimeout(channelListener.reconnectTimer);
+    await channelListener.livechat.disconnect();
   }
 }
 
@@ -75,16 +79,44 @@ const broadcast = (channel_name: string, type: string) => (data: unknown) => {
   for (const listener of sockets) listener.ws.send(payload);
 };
 
-async function createListener(
-  channel_name: string,
-  ws_info: WSInfo,
-  ws: WebSocket
-) {
+function createListener(channel_name: string, ws_info: WSInfo, ws: WebSocket) {
   const livechat = new TikTokLiveConnection(channel_name, {});
+  const listener: Listener = {
+    livechat,
+    websockets: [{ ...ws_info, ws }],
+    reconnectAttempts: 0,
+    connecting: false,
+  };
+  listeners[channel_name] = listener;
 
-  livechat
-    .connect()
-    .then((state) => {
+  const scheduleReconnect = () => {
+    if (
+      listeners[channel_name] !== listener ||
+      !listener.websockets.length ||
+      listener.reconnectTimer
+    )
+      return;
+
+    const delay = Math.min(5000 * 2 ** listener.reconnectAttempts, 60000);
+    listener.reconnectAttempts++;
+    listener.reconnectTimer = setTimeout(() => {
+      listener.reconnectTimer = undefined;
+      void connect();
+    }, delay);
+  };
+
+  const connect = async () => {
+    if (
+      listeners[channel_name] !== listener ||
+      !listener.websockets.length ||
+      listener.connecting
+    )
+      return;
+
+    listener.connecting = true;
+    try {
+      const state = await livechat.connect();
+      listener.reconnectAttempts = 0;
       console.info(`Connected to roomId ${state.roomId}`);
 
       ws.send(
@@ -93,21 +125,24 @@ async function createListener(
           ...ws_info,
         })
       );
-    })
-    .catch((err) => {
+    } catch (err) {
       console.error("Failed to connect", err);
 
       ws.send(JSON.stringify({ error: "Failed to connect", ...ws_info }));
-      return false;
-    });
-
-  listeners[channel_name] = {
-    livechat,
-    websockets: [],
+      scheduleReconnect();
+    } finally {
+      listener.connecting = false;
+    }
   };
 
+  livechat.on(ControlEvent.DISCONNECTED, scheduleReconnect);
+  livechat.on(ControlEvent.ERROR, ({ info, exception }: any) => {
+    console.error("TikTok connection error", info, exception);
+  });
   livechat.on(WebcastEvent.CHAT, broadcast(channel_name, "chat"));
   livechat.on(WebcastEvent.GIFT, broadcast(channel_name, "gift"));
+
+  void connect();
 }
 
 RequestRouter.add("ws", "/", async (req, res, ws) => {
