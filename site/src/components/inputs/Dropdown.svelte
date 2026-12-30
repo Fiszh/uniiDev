@@ -7,94 +7,120 @@
         icon?: Snippet;
         dropdown?: Snippet;
         children?: Snippet;
+        listExpanded?: () => void;
         value?: string;
         reversed?: boolean;
         searchable?: boolean;
+        placeholder?: string;
+        query?: string;
     } & HTMLAttributes<HTMLDivElement>;
-
-    let expanded = $state(false);
 
     let {
         icon,
         dropdown,
         children,
-        value,
+        listExpanded,
+        value = $bindable(""),
         reversed = false,
         searchable = false,
+        placeholder,
+        query = $bindable(""),
         ...restProps
     }: Props = $props();
 
-    const toggle = () => (expanded = !expanded);
+    let expanded = $state(false);
+    let root = $state<HTMLDivElement>();
+    let trigger = $state<HTMLButtonElement>();
+    const menuId = $props.id();
 
-    const handleMouseEnter = () => (expanded = true);
+    function toggle() {
+        expanded = !expanded;
+        if (expanded) listExpanded?.();
+    }
 
-    const close = () => (expanded = false);
+    export function close(focus = false) {
+        expanded = false;
+        if (focus) trigger?.focus();
+    }
 
-    const handleMouseLeave = close;
+    function outside(event: Event) {
+        if (expanded && event.target instanceof Node && !root?.contains(event.target))
+            close();
+    }
+
+    function onKeydown(event: KeyboardEvent) {
+        if (expanded && event.key == "Escape") {
+            event.preventDefault();
+            close(true);
+        }
+    }
+
+    function onSearch(event: Event) {
+        if (!(event.currentTarget instanceof HTMLInputElement)) return;
+        value = event.currentTarget.value;
+        query = value;
+        if (!expanded) {
+            expanded = true;
+            listExpanded?.();
+        }
+    }
 </script>
 
-<!-- TODO DISPLAY VALUE WHEN SEARCHABLE IS ENABLED -->
+<svelte:window onpointerdown={outside} onfocusin={outside} onkeydown={onKeydown} />
+
 <div
-    onmouseenter={handleMouseEnter}
-    onmouseleave={handleMouseLeave}
+    {...restProps}
+    bind:this={root}
+    class="dropdown"
     class:expanded
     class:reversed
-    onclick={toggle}
-    {...restProps}
-    role="none"
-    class="dropdown"
 >
     {#if !searchable}
-        <button id="top">
+        <button
+            type="button"
+            id="top"
+            bind:this={trigger}
+            aria-expanded={expanded}
+            aria-controls={menuId}
+            onclick={toggle}
+        >
             {@render icon?.()}
             <span id="child-render">{@render children?.()}</span>
-            {#if !expanded}
-                <ChevronDown size="1rem" />
-            {:else}
-                <ChevronUp size="1rem" />
-            {/if}
+            {#if expanded}<ChevronUp size="1rem" />{:else}<ChevronDown size="1rem" />{/if}
         </button>
     {:else}
         <label id="top">
             {@render icon?.()}
-            <input />
-            {#if !expanded}
-                <ChevronDown size="1rem" />
-            {:else}
-                <ChevronUp size="1rem" />
-            {/if}
+            <input
+                {value}
+                {placeholder}
+                oninput={onSearch}
+                onfocus={() => {
+                    if (!expanded) {
+                        expanded = true;
+                        listExpanded?.();
+                    }
+                }}
+                aria-expanded={expanded}
+                aria-controls={menuId}
+            />
+            {#if expanded}<ChevronUp size="1rem" />{:else}<ChevronDown size="1rem" />{/if}
         </label>
     {/if}
-    <span id="dropdown">
+    <div id={menuId} class="menu" inert={!expanded}>
         {@render dropdown?.()}
-    </span>
+    </div>
 </div>
 
-{#if __DEBUG__}
-    <style lang="scss">
-        .dropdown,
-        .dropdown > * {
-            outline: white 1px solid;
-            background-color: red;
-        }
-    </style>
-{/if}
-
 <style lang="scss">
-    div {
+    .dropdown {
         display: flex;
         flex-direction: column;
         background-color: var(--secondary);
-
         border-radius: 10px;
-
         position: relative;
-
-        cursor: pointer;
-
         white-space: nowrap;
-
-        min-width: 15rem;
+        min-width: min(15rem, 100%);
 
         input {
             height: 100%;
@@ -102,7 +128,7 @@
             outline: none;
             border: none;
             background: none;
-            color: var(--color);
+            color: inherit;
         }
 
         #child-render {
@@ -110,44 +136,34 @@
             text-align: left;
         }
 
-        #dropdown {
+        .menu {
             display: flex;
             flex-direction: column;
-
-            box-sizing: border-box;
-
             z-index: 9999;
-
-            max-height: 0px;
+            max-height: 0;
             overflow: hidden;
-
-            border-radius: 0px 0px 10px 10px;
-
+            border-radius: 0 0 10px 10px;
             position: absolute;
             top: 100%;
-
             background-color: var(--secondary);
-
             width: 100%;
-            max-width: 100%;
-
-            white-space: normal; // undo inherited nowrap
-
+            white-space: normal;
             overflow-y: auto;
             overflow-x: hidden;
         }
 
         &.expanded {
-            border-radius: 10px 10px 0px 0px;
+            border-radius: 10px 10px 0 0;
 
-            #dropdown {
-                border-top: var(--secondary-active) 2px solid;
-
-                max-height: 20vh;
+            .menu {
+                border-top: 2px solid var(--secondary-active);
                 max-height: 20dvh;
             }
-            &.reversed #dropdown {
-                flex-direction: column-reverse;
+
+            &.reversed .menu {
+                top: auto;
+                bottom: 100%;
+                border-radius: 10px 10px 0 0;
             }
         }
     }
@@ -159,7 +175,7 @@
         display: inline-flex;
         align-items: center;
         font-size: inherit;
-        cursor: inherit;
+        cursor: pointer;
         gap: 0.5rem;
         padding: 0.5rem;
     }

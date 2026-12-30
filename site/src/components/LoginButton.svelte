@@ -3,34 +3,64 @@
 
   import { delCookie, getCookie, setCookie } from "$lib/cookie";
   import Button from "./inputs/Button.svelte";
+  import { validateToken, type ValidatedUser } from "$lib/twitch";
 
-  let hasToken = $state<string | null>(null);
+  let userToken = $state<string | null>(null);
 
   type Props = {
-    onToken: (token: string) => void;
-    onLogOut: () => void;
+    onToken?: (token: string) => void;
+    onValidation?: (data: ValidatedUser) => void;
+    onLogOut?: () => void;
     clientId?: string;
     scopes?: string[];
-    cookie?: string;
+    cookies?: {
+      token: string;
+      login?: string;
+      user_id?: string;
+      client_id?: string;
+    };
     age?: number;
+    validate?: boolean;
   };
 
   const {
     onToken,
+    onValidation,
     onLogOut,
     clientId = "t3kbxbtqduq1nunrzeg3s18vdhhc1m",
     scopes = ["user:read:moderated_channels"],
-    cookie = "twitchToken",
+    cookies = {
+      token: "twitchToken",
+      login: "login",
+      user_id: "user_id",
+      client_id: "client_id",
+    },
     age = 1,
+    validate = false,
   }: Props = $props();
+
+  async function handleToken(token: string) {
+    const validated = await validateToken(token);
+
+    if (validated) {
+      if (cookies["login"]) setCookie(cookies["login"], validated.login, 1);
+      if (cookies["user_id"]) setCookie(cookies["user_id"], validated.id, 1);
+      if (cookies["client_id"])
+        setCookie(cookies["client_id"], validated.client_id, 1);
+    }
+
+    return validated;
+  }
 
   function openTwitchPopup() {
     const redirectUri = `${window.location.origin}/auth`;
 
-    if (hasToken) {
-      hasToken = null;
-      delCookie(cookie);
-      onLogOut();
+    if (userToken) {
+      userToken = null;
+      for (const cookie of Object.values(cookies)) {
+        delCookie(cookie);
+      }
+      onLogOut?.();
       return;
     }
 
@@ -54,24 +84,30 @@
   }
 
   onMount(() => {
-    hasToken = getCookie(cookie);
-    if (hasToken) onToken?.(hasToken);
+    userToken = getCookie(cookies["token"]);
+    if (userToken) onToken?.(userToken);
 
     window.addEventListener("message", (event) => {
       if (event.origin !== window.location.origin) return;
 
       if (event.data?.twitchToken) {
-        hasToken = event.data.twitchToken;
-        setCookie(cookie, event.data.twitchToken, age);
-        onToken?.(event.data.twitchToken);
-        console.log("Token saved!");
+        userToken = event.data.twitchToken;
+
+        if (userToken) {
+          setCookie(cookies["token"], userToken, age);
+          onToken?.(userToken);
+          console.log("Token saved!");
+
+          if (validate)
+            handleToken(userToken).then((result) => onValidation?.(result));
+        }
       }
     });
   });
 </script>
 
 <Button primary aria-label="Login" onclick={openTwitchPopup}>
-  {#if hasToken}
+  {#if userToken}
     Logout
   {:else}
     Login with Twitch

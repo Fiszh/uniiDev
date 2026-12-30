@@ -1,25 +1,7 @@
 <script lang="ts">
   import LoginButton from "../components/LoginButton.svelte";
-  import { showLogin, TopBar } from "../stores/global";
-  import { validateToken } from "$lib/twitch";
-  import { delCookie, setCookie } from "$lib/cookie";
+  import { showLogin } from "../stores/global";
   import { dev } from "$app/environment";
-
-  async function handleToken(token: string) {
-    const validated = await validateToken(token);
-
-    if (validated) {
-      setCookie("login", validated.login, 1);
-      setCookie("client_id", validated.client_id, 1);
-    }
-  }
-
-  function logOut() {
-    console.log("log out");
-
-    delCookie("login");
-    delCookie("client_id");
-  }
 </script>
 
 <topbar>
@@ -30,7 +12,7 @@
   </a>
 
   {#if $showLogin}
-    <LoginButton onToken={handleToken} onLogOut={logOut} />
+    <LoginButton validate />
   {/if}
 </topbar>
 

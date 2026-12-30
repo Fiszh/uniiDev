@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dev } from "$app/environment";
   import Button from "$components/inputs/Button.svelte";
   import { API_URL, site_title } from "$stores/global";
   import { onMount } from "svelte";
@@ -22,6 +23,11 @@
 </script>
 
 <div>
+  {#if (new Date().getMonth() == 11 && new Date().getDate() == 31) || dev}
+    <h1>Chat Stats Recap</h1>
+    <Button href="/chatStats/recap/" primary>Check My Recap</Button>
+  {/if}
+
   {#if streamers.length}
     <h1>Select a streamer</h1>
     {#each streamers as streamer}

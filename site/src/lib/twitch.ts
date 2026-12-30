@@ -12,6 +12,8 @@ interface validateData {
   expires_in: number;
 }
 
+export type ValidatedUser = Awaited<ReturnType<typeof validateToken>>;
+
 export async function validateToken(
   token: string,
 ): Promise<validatedUser | false> {
