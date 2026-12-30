@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from "$app/state";
   import { MetaTags } from "svelte-meta-tags";
   import { isMobile, site_title } from "$stores/global";
 
@@ -11,6 +12,7 @@
   import Banner from "$components/Banner.svelte";
 
   let mounted = $state<boolean>(false);
+  const recapMode = $derived(page.route.id?.startsWith("/chatStats/recap") ?? false);
 
   import "$styles/reset.css";
   import "$styles/app.scss";
@@ -32,7 +34,7 @@
   <link rel="icon" href={site_icon} type="image/png" />
 
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content={recapMode ? "width=device-width, initial-scale=1, viewport-fit=cover" : "width=device-width, initial-scale=1"} />
 </svelte:head>
 
 <MetaTags
@@ -42,7 +44,7 @@
   canonical="https://unii.dev/"
 />
 
-{#if mounted}
+{#if mounted && !recapMode}
   {#if data.statusMessage == null}
     <Banner type="fail" />
   {:else if data.statusMessage && (data.statusMessage.type || data.statusMessage.message)}
@@ -50,22 +52,22 @@
   {/if}
 {/if}
 
-<Banner
+<!-- <Banner
   type="outage"
   message="The main website is currently being rewriten, some features might be missing or not working."
-/>
+/> -->
 
 {#if !mounted}
   Loading...
 {:else}
-  <main id="main">
-    <Topbar />
+  <main id="main" class:recap-mode={recapMode}>
+    {#if !recapMode}<Topbar />{/if}
 
     <div class="content">
       {@render children()}
     </div>
 
-    <Footer />
+    {#if !recapMode}<Footer />{/if}
   </main>
 {/if}
 
@@ -88,6 +90,15 @@
     gap: 4rem;
 
     overflow: hidden;
+
+    &.recap-mode {
+      padding: 0;
+      gap: 0;
+
+      .content {
+        overflow: auto;
+      }
+    }
 
     .content {
       flex: 1 1 0%;
