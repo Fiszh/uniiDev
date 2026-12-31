@@ -120,7 +120,7 @@ RequestRouter.add("GET", "/channels", async (req, res) => {
     });
 });
 
-RequestRouter.add("GET", "/months/:channel", async (req, res) => {
+RequestRouter.add("GET", "/channels/:channel", async (req, res) => {
   const channel = req.params["channel"];
 
   if (!channel) return;
@@ -169,7 +169,7 @@ async function checkAvailability(req: reqParsed) {
   return true;
 }
 
-RequestRouter.add("GET", "/months/:channel/:date", async (req, res) => {
+RequestRouter.add("GET", "/channels/:channel/:date", async (req, res) => {
   const channel = req.params["channel"];
   const date = req.params["date"];
 
