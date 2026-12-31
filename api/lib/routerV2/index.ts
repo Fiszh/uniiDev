@@ -71,7 +71,7 @@ export interface Res {
   status: (s: Res["object"]["status"]) => Res;
   body: (body: any) => Res;
   html: (body: string | ReadableStream<Uint8Array<ArrayBuffer>>) => Res;
-  json: (body: Record<any, any>) => Res;
+  json: (body: unknown) => Res;
   redirect: (url: string) => Res;
   send: (body?: BodyInit | Response) => Response;
 }
@@ -420,21 +420,20 @@ export default class Router {
       const handlerSegments = r.route.split("/").filter(Boolean);
       if (handlerSegments.length !== routeSegments.length) continue;
 
-      const matched = handlerSegments.filter((seg) => seg.startsWith(":"));
-      if (matched) {
-        return {
-          ...r,
-          params: handlerSegments.reduce<Record<string, string>>(
-            (acc, seg, index) => {
-              if (routeSegments[index] && seg.startsWith(":"))
-                acc[seg.slice(1)] = routeSegments[index];
+      const params: Record<string, string> = {};
+      const matched = handlerSegments.every((segment, index) => {
+        const routeSegment = routeSegments[index];
+        if (routeSegment === undefined) return false;
 
-              return acc;
-            },
-            {}
-          ),
-        };
-      }
+        if (segment.startsWith(":")) {
+          params[segment.slice(1)] = routeSegment;
+          return true;
+        }
+
+        return segment === routeSegment;
+      });
+
+      if (matched) return { ...r, params };
     }
   }
 
