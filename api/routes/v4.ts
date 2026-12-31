@@ -246,7 +246,7 @@ type Category = keyof typeof extendableCategories;
 const isCategory = (key: string): key is Category =>
   Object.hasOwn(extendableCategories, key);
 
-RequestRouter.add("GET", "/months/:channel/:date/:key", async (req, res) => {
+RequestRouter.add("GET", "/channels/:channel/:date/:key", async (req, res) => {
   const channel = req.params["channel"];
   const date = req.params["date"];
   const key = req.params["key"];
